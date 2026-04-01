@@ -1,113 +1,73 @@
+import java.io.*;
 import java.util.*;
 
-// Reservation class
-class Reservation {
-    private String guestName;
-    private String roomType;
-    private String roomId;
+// Inventory class (Serializable)
+class Inventory implements Serializable {
+    private static final long serialVersionUID = 1L;
 
-    public Reservation(String guestName, String roomType, String roomId) {
-        this.guestName = guestName;
-        this.roomType = roomType;
-        this.roomId = roomId;
+    private Map<String, Integer> rooms;
+
+    public Inventory() {
+        rooms = new HashMap<>();
+        rooms.put("Single", 5);
+        rooms.put("Double", 3);
+        rooms.put("Suite", 2);
     }
 
-    public String getGuestName() { return guestName; }
-    public String getRoomType() { return roomType; }
-    public String getRoomId() { return roomId; }
+    public Map<String, Integer> getRooms() {
+        return rooms;
+    }
+
+    public void display() {
+        System.out.println("\nCurrent Inventory:");
+        System.out.println("Single: " + rooms.get("Single"));
+        System.out.println("Double: " + rooms.get("Double"));
+        System.out.println("Suite: " + rooms.get("Suite"));
+    }
 }
 
-// Thread-safe Inventory Manager
-class InventoryManager {
-    private Map<String, Integer> inventory = new HashMap<>();
-    private Map<String, Integer> counters = new HashMap<>();
+// Persistence Service
+class PersistenceService {
+    private static final String FILE_NAME = "inventory.dat";
 
-    public InventoryManager() {
-        inventory.put("Single", 5);
-        inventory.put("Double", 3);
-        inventory.put("Suite", 2);
+    public static void save(Inventory inventory) {
+        try (ObjectOutputStream oos = new ObjectOutputStream(
+                new FileOutputStream(FILE_NAME))) {
 
-        counters.put("Single", 0);
-        counters.put("Double", 0);
-        counters.put("Suite", 0);
-    }
+            oos.writeObject(inventory);
+            System.out.println("Inventory saved successfully.");
 
-    // Critical section
-    public synchronized Reservation bookRoom(String guestName, String roomType) {
-        if (inventory.get(roomType) <= 0) {
-            return null;
+        } catch (IOException e) {
+            System.out.println("Error saving inventory.");
         }
-
-        int count = counters.get(roomType) + 1;
-        counters.put(roomType, count);
-
-        inventory.put(roomType, inventory.get(roomType) - 1);
-
-        String roomId = roomType + "-" + count;
-
-        return new Reservation(guestName, roomType, roomId);
     }
 
-    public void printInventory() {
-        System.out.println("\nRemaining Inventory:");
-        System.out.println("Single: " + inventory.get("Single"));
-        System.out.println("Double: " + inventory.get("Double"));
-        System.out.println("Suite: " + inventory.get("Suite"));
-    }
-}
+    public static Inventory load() {
+        try (ObjectInputStream ois = new ObjectInputStream(
+                new FileInputStream(FILE_NAME))) {
 
-// Booking Task (Thread)
-class BookingTask extends Thread {
-    private String guestName;
-    private String roomType;
-    private InventoryManager inventory;
+            return (Inventory) ois.readObject();
 
-    public BookingTask(String guestName, String roomType, InventoryManager inventory) {
-        this.guestName = guestName;
-        this.roomType = roomType;
-        this.inventory = inventory;
-    }
-
-    @Override
-    public void run() {
-        Reservation res = inventory.bookRoom(guestName, roomType);
-
-        if (res != null) {
-            System.out.println("Booking confirmed for Guest: " + res.getGuestName()
-                    + ", Room ID: " + res.getRoomId());
-        } else {
-            System.out.println("Booking failed for Guest: " + guestName);
+        } catch (Exception e) {
+            System.out.println("No valid inventory data found. Starting fresh.");
+            return new Inventory();
         }
     }
 }
 
 // Main Class
 public class BookMyStayApp {
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) {
 
-        System.out.println("Concurrent Booking Simulation\n");
+        System.out.println("System Recovery");
 
-        InventoryManager inventory = new InventoryManager();
+        // Load persisted data
+        Inventory inventory = PersistenceService.load();
 
-        // Simulated concurrent bookings
-        Thread t1 = new BookingTask("Abhi", "Single", inventory);
-        Thread t2 = new BookingTask("Vanmathi", "Double", inventory);
-        Thread t3 = new BookingTask("Kural", "Suite", inventory);
-        Thread t4 = new BookingTask("Subha", "Single", inventory);
+        // Display current state
+        inventory.display();
 
-        // Start threads
-        t1.start();
-        t2.start();
-        t3.start();
-        t4.start();
-
-        // Wait for all to finish
-        t1.join();
-        t2.join();
-        t3.join();
-        t4.join();
-
-        // Print remaining inventory
-        inventory.printInventory();
+        // Save state before exit
+        PersistenceService.save(inventory);
     }
 }
